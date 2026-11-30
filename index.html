@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoodUI Study</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1f;--muted:#6b6b70;--line:#e3e1da;--acc:#2f5d50;--acc2:#e9f1ee;--bad:#a33;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:28px;margin:.2em 0}h2{font-size:21px;margin:.2em 0 .6em}
+.muted{color:var(--muted)}.small{font-size:13px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin:16px 0}
+button,select,input{font:inherit}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 18px;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.progress>div{height:100%;background:var(--acc);transition:width .3s}
+.taskbar{position:sticky;top:0;z-index:5;background:var(--acc2);border:1px solid #cfe0d9;border-radius:var(--r);padding:12px 16px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+video{width:100%;max-width:360px;border-radius:var(--r);background:#000;transform:scaleX(-1)}
+label.q{display:block;font-weight:600;margin:14px 0 6px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+th button{background:none;border:0;font-weight:700;cursor:pointer;padding:0}
+.veg{color:#2a7a3a;font-size:12px;font-weight:600}
+.order{background:#fff;border:1px solid var(--acc);color:var(--acc);border-radius:8px;padding:4px 10px;cursor:pointer}
+/* UI A: list */
+.list .it{display:flex;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+/* UI B: cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.grid .it{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px}
+.grid .emo{font-size:40px;text-align:center;background:var(--bg);border-radius:8px}
+/* UI D: faceted */
+.facet{display:grid;grid-template-columns:220px 1fr;gap:16px}
+.facet aside{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;align-self:start}
+@media (max-width:640px){.facet{grid-template-columns:1fr}td,th{padding:6px 4px;font-size:14px}}
+.bars div{display:flex;align-items:center;gap:8px;margin:4px 0}.bars span.b{background:var(--acc);height:14px;border-radius:3px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+// ---------- data ----------
+const DISHES=[["Chicken Karahi",0,"🍲"],["Daal Chawal",1,"🍛"],["Aloo Paratha",1,"🫓"],["Chana Chaat",1,"🥗"],["Beef Burger",0,"🍔"],["Veggie Wrap",1,"🌯"],["Paneer Tikka",1,"🧀"],["Chicken Biryani",0,"🍛"],["Veg Biryani",1,"🍚"],["Samosa Plate",1,"🥟"],["Club Sandwich",0,"🥪"],["Margherita Pizza",1,"🍕"],["Fajita Pizza",0,"🍕"],["Chicken Alfredo",0,"🍝"],["Veg Arrabbiata",1,"🍝"],["Fruit Chaat",1,"🍓"],["Dahi Bhalla",1,"🥣"],["Chicken Shawarma",0,"🌯"],["Falafel Wrap",1,"🧆"],["Masala Fries",1,"🍟"],["Mutton Pulao",0,"🍖"],["Halwa Puri",1,"🥞"],["Grilled Fish",0,"🐟"],["Mixed Veg Curry",1,"🥘"],["Palak Paneer",1,"🥬"],["Seekh Kebab",0,"🍢"],["Chicken Corn Soup",0,"🥣"],["Greek Salad",1,"🥗"],["Beef Nihari",0,"🍲"],["Zinger Wrap",0,"🌯"]];
+const UIS={A:"Simple List",B:"Card Grid",C:"Sortable Table",D:"Filter Sidebar"};
+const ORDERS=[["A","B","C","D"],["B","D","A","C"],["C","A","D","B"],["D","C","B","A"]]; // balanced Latin square
+const MOODS=["Happy","Neutral","Sad","Stressed"];
+const TASK="Order the <b>cheapest vegetarian</b> item rated <b>4.5★ or higher</b>.";
+
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function shuffle(a,r){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const answerOf=items=>items.filter(i=>i.veg&&i.rating>=4.5).sort((a,b)=>a.price-b.price)[0];
+// Each round gets fresh names/prices so participants can't reuse the previous answer; difficulty kept equal by planted decoys.
+function makeRound(seed){
+  const r=rng(seed),R=(a,b)=>a+Math.floor(r()*(b-a+1));
+  const veg=shuffle(DISHES.filter(d=>d[1]),r).slice(0,7),non=shuffle(DISHES.filter(d=>!d[1]),r).slice(0,9);
+  let items=shuffle([...veg,...non],r).map(([name,v,emo])=>({name,veg:!!v,emo,rating:R(32,49)/10,price:R(25,180)*10}));
+  const vs=items.filter(i=>i.veg),ns=items.filter(i=>!i.veg),P=R(45,70)*10;
+  Object.assign(vs[0],{rating:R(45,49)/10,price:P});          // target
+  Object.assign(vs[1],{rating:R(42,44)/10,price:P-R(5,15)*10}); // decoy: cheaper veg, rating too low
+  Object.assign(ns[0],{rating:R(46,49)/10,price:P-R(5,15)*10}); // decoy: cheaper & high rated but not veg
+  Object.assign(vs[2],{rating:R(45,49)/10,price:P+R(2,15)*10}); // decoy: qualifies but pricier
+  vs.slice(3).forEach(i=>{if(i.rating>=4.5&&i.price<=P)i.price=P+R(20,90)*10});
+  const seen=new Set();items.forEach(i=>{while(seen.has(i.price))i.price+=10;seen.add(i.price)});
+  console.assert(answerOf(items)===vs[0],"round generator broke");
+  return {items,answer:vs[0].name};
+}
+
+// ---------- state ----------
+const store={get(){try{return JSON.parse(localStorage.getItem("moodui_sessions")||"[]")}catch{return[]}},add(s){try{const a=store.get();a.push(s);localStorage.setItem("moodui_sessions",JSON.stringify(a))}catch{}}};
+const S={id:"P"+Date.now().toString(36).toUpperCase().slice(-5),started:new Date().toISOString(),demo:{},mood:{},rounds:[],survey:{}};
+S.order=ORDERS[store.get().length%4];
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function chips(name,opts){return `<div class="chips row" data-name="${name}">${opts.map(o=>`<button type="button" aria-pressed="false" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`}
+function bindChips(root,onChange){root.querySelectorAll(".chips").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));g.dataset.val=b.dataset.v;onChange&&onChange()}))}
+const val=n=>app.querySelector(`.chips[data-name="${n}"]`)?.dataset.val;
+
+// ---------- screens ----------
+function consent(){
+  app.innerHTML=`<h1>MoodUI Study</h1><p class="muted">HCI research · about 7 minutes</p>
+  <div class="panel"><p>We are studying whether your <b>current mood</b> changes which kind of interface you find easiest. You will:</p>
+  <ol><li>Let the app estimate your mood from your webcam (or tell us yourself)</li><li>Do the <b>same food-ordering task</b> on 4 different interface designs</li><li>Rate each design, then answer a short survey</li></ol>
+  <p class="small muted">Video never leaves your device. Mood detection runs in your browser; we only save the mood label, timings, clicks and your answers. You can stop at any time.</p>
+  <label class="q">Age group</label>${chips("age",["18–20","21–23","24–26","27+"])}
+  <label class="q">Gender</label>${chips("gender",["Female","Male","Prefer not to say"])}
+  <label class="q">How often do you order food online?</label>${chips("freq",["Rarely","Monthly","Weekly","Daily"])}
+  <p><label><input type="checkbox" id="ok"> I am 18+ and agree to take part.</label></p>
+  <button class="btn" id="go" disabled>Start</button></div>`;
+  const check=()=>$("#go").disabled=!($("#ok").checked&&val("age")&&val("gender")&&val("freq"));
+  bindChips(app,check);$("#ok").onchange=check;
+  $("#go").onclick=()=>{S.demo={age:val("age"),gender:val("gender"),orderFreq:val("freq")};moodScreen()};
+}
+
+let stream;
+function moodScreen(){
+  app.innerHTML=`<h2>Step 1 · Mood check</h2><div class="panel">
+  <p>Look at the camera naturally for about 4 seconds. Nothing is recorded.</p>
+  <div class="row"><button class="btn" id="cam">Start camera</button><span id="st" class="muted small"></span></div>
+  <p><video id="v" autoplay muted playsinline hidden></video></p><div id="res"></div>
+  <label class="q">How would <i>you</i> describe your mood right now?</label>${chips("self",MOODS)}
+  <label class="q">Energy level</label>${chips("energy",["Low","Medium","High"])}
+  <p><button class="btn" id="next" disabled>Continue to tasks</button></p></div>`;
+  const check=()=>$("#next").disabled=!(val("self")&&val("energy"));bindChips(app,check);
+  $("#cam").onclick=detect;
+  $("#next").onclick=()=>{stream&&stream.getTracks().forEach(t=>t.stop());S.mood.self=val("self");S.mood.energy=val("energy");S.mood.final=S.mood.self;round(0)};
+}
+async function detect(){
+  const st=$("#st");$("#cam").disabled=true;
+  try{
+    st.textContent="Loading face model…";
+    if(!window.faceapi)await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js";s.onload=ok;s.onerror=no;document.head.append(s)});
+    const M="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/";
+    await faceapi.nets.tinyFaceDetector.loadFromUri(M);await faceapi.nets.faceExpressionNet.loadFromUri(M);
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:480,height:360}});
+    const v=$("#v");v.hidden=false;v.srcObject=stream;await v.play();
+    st.textContent="Reading expression…";
+    const sum={},t0=Date.now();let n=0;
+    while(Date.now()-t0<4000){const d=await faceapi.detectSingleFace(v,new faceapi.TinyFaceDetectorOptions()).withFaceExpressions();if(d){n++;for(const k in d.expressions)sum[k]=(sum[k]||0)+d.expressions[k]}await new Promise(r=>setTimeout(r,150))}
+    stream.getTracks().forEach(t=>t.stop());v.hidden=true;
+    if(!n){st.textContent="No face found. Please pick your mood below.";S.mood.detected="none";$("#cam").disabled=false;return}
+    const [top,score]=Object.entries(sum).sort((a,b)=>b[1]-a[1])[0];
+    const map={happy:"Happy",surprised:"Happy",neutral:"Neutral",sad:"Sad",angry:"Stressed",fearful:"Stressed",disgusted:"Stressed"};
+    S.mood.detected=map[top];S.mood.raw=top;S.mood.confidence=+(score/n).toFixed(2);
+    st.textContent="";$("#res").innerHTML=`<p>Detected: <b>${map[top]}</b> <span class="muted small">(${top}, ${Math.round(score/n*100)}% confidence)</span>. Confirm or correct it below.</p>`;
+    app.querySelector(`.chips[data-name=self] button[data-v=${map[top]}]`).click();
+  }catch(e){st.textContent="Camera unavailable. Please pick your mood below.";S.mood.detected="unavailable"}
+}
+
+// ---------- task UIs ----------
+const tag=i=>i.veg?`<span class="veg">● VEG</span>`:"";
+const btn=i=>`<button class="order" data-n="${esc(i.name)}">Order</button>`;
+const R={
+  A:(items)=>`<div class="panel list">${items.map(i=>`<div class="it"><div><b>${esc(i.name)}</b> ${tag(i)}<div class="small muted">Rs ${i.price} · ${i.rating}★</div></div>${btn(i)}</div>`).join("")}</div>`,
+  B:(items)=>`<div class="grid">${items.map(i=>`<div class="it"><div class="emo">${i.emo}</div><b>${esc(i.name)}</b>${tag(i)}<div>⭐ ${i.rating}</div><div class="row" style="justify-content:space-between"><b>Rs ${i.price}</b>${btn(i)}</div></div>`).join("")}</div>`,
+  C:(items,st)=>{const cols=[["name","Dish"],["veg","Veg"],["rating","Rating"],["price","Price (Rs)"]];
+    const s=st.sort?items.slice().sort((a,b)=>(a[st.sort]>b[st.sort]?1:-1)*st.dir):items;
+    return `<div class="panel" style="overflow-x:auto"><p class="small muted">Tip: click a column header to sort.</p><table><thead><tr>${cols.map(([k,l])=>`<th><button data-sort="${k}">${l}${st.sort===k?(st.dir>0?" ▲":" ▼"):""}</button></th>`).join("")}<th></th></tr></thead><tbody>${s.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.veg?"✔":""}</td><td>${i.rating}</td><td>${i.price}</td><td>${btn(i)}</td></tr>`).join("")}</tbody></table></div>`},
+  D:(items,st)=>{let s=items.filter(i=>(!st.veg||i.veg)&&i.rating>=(st.min||0));s=s.slice().sort((a,b)=>st.by==="price"?a.price-b.price:st.by==="rating"?b.rating-a.rating:0);
+    return `<div class="facet"><aside><b>Filters</b><p><label><input type="checkbox" data-f="veg" ${st.veg?"checked":""}> Vegetarian only</label></p>
+    <p>Min rating<br><select data-f="min">${[0,4,4.5].map(m=>`<option value="${m}" ${st.min==m?"selected":""}>${m?m+"★ & up":"Any"}</option>`).join("")}</select></p>
+    <p>Sort by<br><select data-f="by"><option value="">Recommended</option><option value="price" ${st.by==="price"?"selected":""}>Price: low → high</option><option value="rating" ${st.by==="rating"?"selected":""}>Rating: high → low</option></select></p></aside>
+    <div class="panel list" style="margin:0"><p class="small muted">${s.length} results</p>${s.map(i=>`<div class="it"><div><b>${esc(i.name)}</b> ${tag(i)}<div class="small muted">Rs ${i.price} · ${i.rating}★</div></div>${btn(i)}</div>`).join("")}</div></div>`}
+};
+
+function round(k){
+  if(k>=4)return finalSurvey();
+  const ui=S.order[k],{items,answer}=makeRound(Date.now()%1e9+k),st={dir:1};
+  const m={ui,uiName:UIS[ui],position:k+1,clicks:0,controlUses:0,scrollPx:0,firstClickMs:null};
+  app.innerHTML=`<div class="progress"><div style="width:${k*25}%"></div></div>
+  <div class="taskbar" style="margin-top:12px"><div><span class="small muted">Design ${k+1} of 4</span><div>${TASK}</div></div><button class="btn ghost" id="skip">Can't find it / skip</button></div>
+  <div id="ui" style="margin-top:14px"></div>`;
+  const box=$("#ui"),draw=()=>box.innerHTML=R[ui](items,st);draw();
+  const t0=performance.now();let lastY=scrollY;
+  const onScroll=()=>{m.scrollPx+=Math.abs(scrollY-lastY);lastY=scrollY};addEventListener("scroll",onScroll);
+  const finish=(choice)=>{removeEventListener("scroll",onScroll);Object.assign(m,{timeMs:Math.round(performance.now()-t0),choice:choice||"(skipped)",answer,correct:choice===answer,skipped:!choice});rate(k,m)};
+  box.addEventListener("click",e=>{m.clicks++;if(m.firstClickMs===null)m.firstClickMs=Math.round(performance.now()-t0);
+    const o=e.target.closest(".order");if(o)return finish(o.dataset.n);
+    const s=e.target.closest("[data-sort]");if(s){m.controlUses++;st.dir=st.sort===s.dataset.sort?-st.dir:1;st.sort=s.dataset.sort;draw()}});
+  box.addEventListener("change",e=>{const f=e.target.dataset.f;if(!f)return;m.controlUses++;st[f]=e.target.type==="checkbox"?e.target.checked:e.target.value;draw()});
+  $("#skip").onclick=()=>finish(null);scrollTo(0,0);
+}
+function rate(k,m){
+  app.innerHTML=`<div class="progress"><div style="width:${(k+1)*25}%"></div></div><div class="panel"><h2>Quick rating: Design ${k+1}</h2>
+  <label class="q">Overall, this task was… (1 = very difficult, 7 = very easy)</label>${chips("seq",["1","2","3","4","5","6","7"])}
+  <label class="q">How much did you like this design?</label>${chips("like",["1","2","3","4","5"])}
+  <label class="q">Would you want this design <i>in your current mood</i>?</label>${chips("fit",["Yes","Maybe","No"])}
+  <p><button class="btn" id="n" disabled>Next</button></p></div>`;
+  bindChips(app,()=>$("#n").disabled=!(val("seq")&&val("like")&&val("fit")));
+  $("#n").onclick=()=>{Object.assign(m,{seq:+val("seq"),like:+val("like"),moodFit:val("fit")});S.rounds.push(m);round(k+1)};
+}
+function finalSurvey(){
+  const names=S.order.map(u=>UIS[u]);
+  app.innerHTML=`<div class="panel"><h2>Last step · Survey</h2>
+  <label class="q">Which design did you like the most?</label>${chips("fav",names)}
+  <label class="q">Which design was the easiest to use?</label>${chips("easy",names)}
+  <label class="q">Which design would you pick when you feel the way you do right now?</label>${chips("moodpick",names)}
+  <label class="q">Did your mood affect how you used the designs?</label>${chips("aff",["Not at all","A little","Somewhat","A lot"])}
+  <label class="q">Any comments? (optional)</label><textarea id="c" rows="3" style="width:100%;font:inherit" maxlength="500"></textarea>
+  <p><button class="btn" id="sub" disabled>Submit</button></p></div>`;
+  bindChips(app,()=>$("#sub").disabled=!(val("fav")&&val("easy")&&val("moodpick")&&val("aff")));
+  $("#sub").onclick=()=>{S.survey={favourite:val("fav"),easiest:val("easy"),pickForMood:val("moodpick"),moodAffected:val("aff"),comment:$("#c").value.trim()};S.finished=new Date().toISOString();store.add(S);thanks()};
+}
+function thanks(){
+  app.innerHTML=`<div class="panel"><h2>Thank you! 🎉</h2><p>Your mood: <b>${S.mood.final}</b>${S.mood.detected&&S.mood.detected!==S.mood.final?` <span class="muted small">(camera guessed ${S.mood.detected})</span>`:""}</p>
+  <table><tr><th>Design</th><th>Time</th><th>Correct</th><th>Clicks</th><th>Ease (1–7)</th></tr>${S.rounds.map(r=>`<tr><td>${r.uiName}</td><td>${(r.timeMs/1000).toFixed(1)}s</td><td>${r.correct?"✔":"✘"}</td><td>${r.clicks}</td><td>${r.seq}</td></tr>`).join("")}</table>
+  <p class="row"><button class="btn" onclick="dl([S])">Download my results (CSV)</button><button class="btn ghost" onclick="location.reload()">Next participant</button></p>
+  <p class="small muted">Researchers: open <a href="#admin">#admin</a> to export every session stored on this device.</p></div>`;
+}
+
+// ---------- export ----------
+const COLS=["participant","started","age","gender","orderFreq","moodDetected","moodRaw","moodConfidence","moodSelf","energy","position","ui","timeSec","firstClickSec","clicks","controlUses","scrollPx","choice","answer","correct","skipped","seq","like","moodFit","favourite","easiest","pickForMood","moodAffected","comment"];
+function rows(sessions){return sessions.flatMap(s=>s.rounds.map(r=>[s.id,s.started,s.demo.age,s.demo.gender,s.demo.orderFreq,s.mood.detected||"",s.mood.raw||"",s.mood.confidence||"",s.mood.self,s.mood.energy,r.position,r.uiName,(r.timeMs/1000).toFixed(2),r.firstClickMs==null?"":(r.firstClickMs/1000).toFixed(2),r.clicks,r.controlUses,Math.round(r.scrollPx),r.choice,r.answer,r.correct,r.skipped,r.seq,r.like,r.moodFit,s.survey.favourite,s.survey.easiest,s.survey.pickForMood,s.survey.moodAffected,s.survey.comment]))}
+function dl(sessions){const csv=[COLS,...rows(sessions)].map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`moodui_${sessions.length>1?"all":sessions[0].id}.csv`;a.click()}
+function admin(){
+  const all=store.get(),by={};
+  all.forEach(s=>s.rounds.forEach(r=>{const b=by[r.uiName]??={n:0,t:0,ok:0,seq:0,fav:0};b.n++;b.t+=r.timeMs/1000;b.ok+=r.correct;b.seq+=r.seq;b.fav+=s.survey.favourite===r.uiName}));
+  app.innerHTML=`<div class="panel"><h2>Researcher view</h2><p>${all.length} completed session(s) on this device.</p>
+  <table><tr><th>Design</th><th>Avg time</th><th>Accuracy</th><th>Avg ease</th><th>Favourite</th></tr>${Object.entries(by).map(([k,b])=>`<tr><td>${k}</td><td>${(b.t/b.n).toFixed(1)}s</td><td>${Math.round(b.ok/b.n*100)}%</td><td>${(b.seq/b.n).toFixed(2)}</td><td>${b.fav}</td></tr>`).join("")}</table>
+  <p class="row"><button class="btn" ${all.length?"":"disabled"} onclick="dl(store.get())">Export all (CSV)</button><a class="btn ghost" href="#" onclick="location.hash='';location.reload()">Back to study</a></p></div>`;
+}
+location.hash==="#admin"?admin():consent();
+addEventListener("hashchange",()=>location.hash==="#admin"&&admin());
+</script>
+</body>
+</html>
